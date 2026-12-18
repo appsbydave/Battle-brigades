@@ -15,7 +15,8 @@ let app = null;
 window.__app = () => app;
 function fresh() {
   return { screen: 'title', st: null, setup: { tiles: { US: { tile: 'farm', rot: null, roll: null }, CS: { tile: 'creek', rot: null, roll: null } }, river: 'crossable', woods: 1 },
-    armySide: 'US', dep: null, sel: null, ghost: null, flip: true, zoom: 1, undo: [], logOpen: false };
+    armySide: 'US', dep: null, sel: null, ghost: null, flip: true, zoom: 1, undo: [], logOpen: false,
+    mode: 'pnp', aiSide: 'CS', aiPick: 'random', level: 'captain', aiSpeed: '1x', aiNote: '' };
 }
 
 /* ---------- save ---------- */
@@ -156,12 +157,27 @@ function tilePreview(key, rot) {
 }
 
 /* ---------- setup screen ---------- */
+const isAI = () => app.mode === 'ai';
+const humanSide = () => isAI() ? BB.OTHER[app.aiSide] : null;
+function aiBoardRoll() {
+  const T = app.setup.tiles[app.aiSide];
+  const r = 1 + Math.floor(Math.random() * 6); T.roll = r; T.rot = r <= 4 ? r - 1 : Math.floor(Math.random() * 4);
+}
 function renderSetup() {
   const S = app.setup;
+  $('aiCard').hidden = !isAI();
+  if (isAI()) {
+    [...$('optSide').children].forEach(b => b.classList.toggle('on', b.dataset.v === app.aiPick));
+    [...$('optLevel').children].forEach(b => b.classList.toggle('on', b.dataset.v === app.level));
+  }
   ['US', 'CS'].forEach(side => {
     $('tiles' + side).innerHTML = Object.keys(BB.TILES).map(k =>
       `<button class="tile${S.tiles[side].tile === k ? ' on' : ''}" data-side="${side}" data-tile="${k}">${tilePreview(k, 0)}<span>${esc(BB.TILES[k].name)}</span></button>`).join('');
     const T = S.tiles[side]; let e = '';
+    const comp = isAI() && side === app.aiSide;
+    $('roll' + side).hidden = comp;
+    $('tiles' + side).querySelectorAll('button').forEach(b => { b.disabled = comp; });
+    if (comp) { $('edge' + side).innerHTML = (T.roll ? dieSVG(T.roll) + ' ' : '') + 'The computer’s board: edge ' + (T.rot + 1) + ' faces it.'; return; }
     if (T.roll) e = dieSVG(T.roll) + ' ';
     if (T.roll >= 5 && T.rot === null) e += 'You rolled ' + T.roll + ': choose the edge. ' + [0, 1, 2, 3].map(r => `<button class="sm" data-side="${side}" data-rot="${r}">Edge ${r + 1}</button>`).join(' ');
     else if (T.rot !== null) e += 'Edge ' + (T.rot + 1) + ' faces you.' + (T.roll >= 5 ? ' ' + [0, 1, 2, 3].map(r => `<button class="sm${T.rot === r ? ' on' : ''}" data-side="${side}" data-rot="${r}">Edge ${r + 1}</button>`).join(' ') : '');
@@ -187,6 +203,8 @@ $('setup').addEventListener('click', e => {
     S.tiles[side].roll = r; S.tiles[side].rot = r <= 4 ? r - 1 : null;
   }
   else if (b.parentElement.id === 'optRiver') S.river = b.dataset.v;
+  else if (b.parentElement.id === 'optSide') { app.aiPick = b.dataset.v; setAISide(); }
+  else if (b.parentElement.id === 'optLevel') app.level = b.dataset.v;
   else if (b.parentElement.id === 'optWoods') S.woods = +b.dataset.v;
   else if (b.id === 'sBack') { show('title'); renderTitle(); save(); return; }
   else if (b.id === 'sNext') {
@@ -194,7 +212,9 @@ $('setup').addEventListener('click', e => {
     app.st = BB.newGame({ seed: (Math.random() * 2 ** 31) | 0, tiles: { US: { tile: t.US.tile, rot: t.US.rot }, CS: { tile: t.CS.tile, rot: t.CS.rot } },
       settings: { river: S.river, dismWoods: !!S.woods } });
     BB.log(app.st, 'Battlefield: ' + BB.TILES[t.US.tile].name + ' and ' + BB.TILES[t.CS.tile].name + '. River ' + (S.river === 'barrier' ? 'is a barrier' : 'is crossable') + '.');
-    app.armySide = 'US'; show('army'); renderArmy(); save(); return;
+    app.armySide = isAI() ? humanSide() : 'US';
+    if (isAI()) BB.setPreset(app.st, app.aiSide, BBAI.choosePreset(app.level));
+    show('army'); renderArmy(); save(); return;
   }
   renderSetup(); save();
 });
@@ -203,17 +223,17 @@ $('setup').addEventListener('click', e => {
 function renderArmy() {
   const st = app.st, side = app.armySide;
   $('aTitle').textContent = BB.SIDE_NAME[side] + ' brigades';
-  $('aSides').innerHTML = ['US', 'CS'].map(s => `<button class="sm${s === side ? ' on' : ''}" data-aside="${s}">${BB.SIDE_NAME[s]}</button>`).join('');
+  $('aSides').innerHTML = (isAI() ? [side] : ['US', 'CS']).map(s => `<button class="sm${s === side ? ' on' : ''}" data-aside="${s}">${BB.SIDE_NAME[s]}</button>`).join('');
   $('aPresets').innerHTML = '<span class="muted">Presets:</span> ' + Object.keys(BB.PRESETS).map(k => `<button class="sm" data-preset="${k}">${esc(BB.PRESETS[k].name)}</button>`).join('');
   $('aBrigs').innerHTML = [0, 1, 2].map(b => {
     const us = st.units.filter(u => u.side === side && u.brig === b);
     return `<div class="brig" style="border-top-color:${BRIG_COL[b]}"><h3>${BB.BRIG_NAME[b]}</h3>` +
       us.map(u => `<button class="chip" data-unit="${u.id}" ${u.type === 'brig' ? 'disabled' : ''}><img src="${img(u, 1)}" alt="">${BB.TYPE[u.type].name}</button>`).join('') + '</div>';
   }).join('');
-  const p = BB.armyProblems(st, 'US').map(x => 'Union: ' + x).concat(BB.armyProblems(st, 'CS').map(x => 'Confederate: ' + x));
+  const p = (isAI() ? [side] : ['US', 'CS']).flatMap(sd => BB.armyProblems(st, sd).map(x => BB.SIDE_NAME[sd] + ': ' + x));
   $('aProb').textContent = p.join('. ');
   $('aNext').disabled = !!p.length;
-  $('aNext').textContent = side === 'US' ? 'Next: Confederate brigades' : 'Next: deploy';
+  $('aNext').textContent = side === 'US' && !isAI() ? 'Next: Confederate brigades' : 'Next: deploy';
 }
 $('army').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -223,7 +243,7 @@ $('army').addEventListener('click', e => {
   else if (b.dataset.unit) BB.cycleBrigade(st, b.dataset.unit);
   else if (b.id === 'aBack') { show('setup'); renderSetup(); save(); return; }
   else if (b.id === 'aNext') {
-    if (app.armySide === 'US') app.armySide = 'CS';
+    if (app.armySide === 'US' && !isAI()) app.armySide = 'CS';
     else { startDeploy(); return; }
   }
   renderArmy(); save();
@@ -246,7 +266,7 @@ function startDeploy() {
   rollOff('Who places the first brigade?', win => {
     BB.log(st, BB.SIDE_NAME[win] + ' places the first brigade.');
     app.dep = { placer: win, brig: firstOpenBrig(win), unit: null, orient: 'h', count: 0 };
-    render(); save();
+    render(); save(); aiDeploy();
   });
   render();
 }
@@ -265,7 +285,16 @@ function deployDoneBrig() {
     render(); return;
   }
   d.placer = next; d.brig = firstOpenBrig(next); d.unit = null;
-  render(); save();
+  render(); save(); aiDeploy();
+}
+function aiDeploy() {
+  const d = app.dep; if (!isAI() || !d || d.placer !== app.aiSide) return;
+  setTimeout(() => {
+    if (!app.dep || app.dep.placer !== app.aiSide) return;
+    BB.autoDeploy(app.st, app.aiSide, app.dep.brig);
+    BB.log(app.st, 'The computer places its ' + BB.BRIG_NAME[app.dep.brig] + '.');
+    deployDoneBrig();
+  }, 700);
 }
 
 /* ---------- board ---------- */
@@ -280,7 +309,9 @@ function makeView() {
 function D(x, y) { return VIEW.D(x, y); }
 window.__D = (x, y) => [...D(x, y), VIEW.DW, VIEW.DH];
 function flipped() {
-  const st = app.st; if (!app.flip || !st) return false;
+  const st = app.st; if (!st) return false;
+  if (isAI()) return humanSide() === 'CS';
+  if (!app.flip) return false;
   const side = st.phase === 'deploy' ? (app.dep ? app.dep.placer : 'US') : st.active;
   return side === 'CS';
 }
@@ -402,7 +433,9 @@ function cellFromEvent(e) {
 }
 $('board').addEventListener('click', e => {
   const c = cellFromEvent(e); if (!c) return;
-  const st = app.st; const [x, y] = c; const u = BB.unitAt(st, x, y);
+  const st = app.st;
+  if (aiTurn()) return;
+  if (st.phase === 'deploy' && isAI() && app.dep && app.dep.placer === app.aiSide) return; const [x, y] = c; const u = BB.unitAt(st, x, y);
   if (st.phase === 'deploy') return deployClick(x, y, u);
   if (st.phase === 'move') return moveClick(x, y, u);
   if (st.phase === 'fire') return fireClick(x, y, u);
@@ -510,13 +543,13 @@ function checkOver() {
   if (btn) { btn.dataset.act = 'over'; btn.textContent = 'See the result'; }
   else modal(victoryHTML());
   function victoryHTML() {
-    return `<div class="hand"><img src="img/${w === 'US' ? 'us_brig' : 'cs_brig'}.webp" alt=""><h2>${BB.SIDE_NAME[w]} victory</h2>
+    return `<div class="hand"><img src="img/${w === 'US' ? 'us_brig' : 'cs_brig'}.webp" alt=""><h2>${isAI() ? (w === app.aiSide ? 'The computer wins' : 'You win!') : BB.SIDE_NAME[w] + ' victory'}</h2>
     <p>Two ${BB.SIDE_NAME[l]} brigades destroyed in ${st.turn} turns.</p>
     <p>Brigades lost: Union ${lost('US')}, Confederate ${lost('CS')}.<br>Units removed: Union ${gone('US')}, Confederate ${gone('CS')}.</p>
     <div class="row" style="justify-content:center"><button data-act="close">Look at the field</button><button class="pri" data-act="newgame">New battle</button></div></div>`;
   }
 }
-MACT.newgame = () => { closeModal(); const keep = app.setup; app = fresh(); app.setup = keep; app.setup.tiles.US.rot = app.setup.tiles.CS.rot = null; app.setup.tiles.US.roll = app.setup.tiles.CS.roll = null; show('setup'); renderSetup(); save(); };
+MACT.newgame = (b, mode) => { closeModal(); const keep = app.setup, k2 = { mode: mode || app.mode, aiPick: app.aiPick, level: app.level, aiSpeed: app.aiSpeed }; app = fresh(); Object.assign(app, k2); app.setup = keep; setAISide(); app.setup.tiles.US.rot = app.setup.tiles.CS.rot = null; app.setup.tiles.US.roll = app.setup.tiles.CS.roll = null; if (isAI()) aiBoardRoll(); show('setup'); renderSetup(); save(); };
 
 /* ---------- panel ---------- */
 function statusTags(u) {
@@ -537,7 +570,7 @@ function renderPanel() {
     $('who').textContent = 'Deployment';
     $('phases').innerHTML = '';
   } else {
-    $('who').textContent = 'Turn ' + st.turn + ' · ' + BB.SIDE_NAME[st.active];
+    $('who').textContent = 'Turn ' + st.turn + ' · ' + (isAI() ? (st.active === app.aiSide ? 'Computer' : 'You') + ' (' + BB.SIDE_NAME[st.active] + ')' : BB.SIDE_NAME[st.active]);
     $('phases').innerHTML = PH.map(([k, n, c]) => `<span class="${k === ph ? 'on' : ''}" style="${k === ph ? 'background:' + c : ''}">${n}</span>`).join('');
   }
   $('strength').innerHTML = ['US', 'CS'].map(s => {
@@ -553,6 +586,7 @@ function renderPanel() {
     if (!d) { help.textContent = 'Rolling…'; }
     else {
       const left = st.units.filter(u => u.side === d.placer && u.brig === d.brig && !u.cells.length);
+      if (isAI() && d.placer === app.aiSide) { help.textContent = 'The computer is placing a brigade.'; $('ucard').innerHTML = ''; $('actions').innerHTML = ''; renderLog(); return; }
       help.innerHTML = `<b>${BB.SIDE_NAME[d.placer]}</b>: place your ${BB.BRIG_NAME[d.brig]} in the shaded rows. Pick a unit, then tap a square. Tap a placed unit of this brigade to pick it up again.`;
       const open = [0, 1, 2].filter(b => !BB.brigadeDeployed(st, d.placer, b) || b === d.brig);
       acts += `<div class="row" style="width:100%">${open.map(b => `<button class="sm${b === d.brig ? ' on' : ''}" data-dbrig="${b}" style="border-color:${BRIG_COL[b]}">${BB.BRIG_NAME[b]}</button>`).join('')}</div>`;
@@ -561,6 +595,9 @@ function renderPanel() {
       acts += `<button class="pri" data-act2="depdone" ${left.length ? 'disabled' : ''}>${left.length ? left.length + ' to place' : 'Brigade placed'}</button>`;
     }
     $('ucard').innerHTML = '';
+  } else if (aiTurn() || aiRunning) {
+    help.textContent = app.aiNote || 'The computer (' + BBAI.LEVELS[app.level].name + ') is thinking.';
+    acts = ['1x', '2x', 'skip'].map(v => `<button class="sm${app.aiSpeed === v ? ' on' : ''}" data-speed="${v}">${v === '1x' ? 'Normal speed' : v === '2x' ? 'Fast' : 'Skip to my turn'}</button>`).join('');
   } else if (st.winner) {
     help.textContent = BB.SIDE_NAME[st.winner] + ' won the battle.';
     acts = `<button class="pri" data-act2="result">Show result</button>`;
@@ -592,7 +629,10 @@ function renderPanel() {
       <div>${statusTags(sel)}</div>${why ? `<div class="st" style="color:#6b5b43">${esc(why)}</div>` : ''}</div>`;
   } else if (ph !== 'deploy') $('ucard').innerHTML = '';
   $('actions').innerHTML = acts;
-  // log
+  renderLog();
+}
+function renderLog() {
+  const st = app.st;
   const L = st.log.slice(-(app.logOpen ? 60 : 4)).reverse();
   $('log').innerHTML = L.map(l => `<div>${esc(l.txt)}${l.why ? `<div class="why">${esc(l.why)}</div>` : ''}</div>`).join('') +
     `<button class="sm" data-act2="log" style="margin-top:4px">${app.logOpen ? 'Show less' : 'Full battle log'}</button>`;
@@ -600,6 +640,7 @@ function renderPanel() {
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const st = app.st, a = b.dataset.act2;
+  if (b.dataset.speed) { app.aiSpeed = b.dataset.speed; save(); renderPanel(); return; }
   if (b.dataset.dbrig !== undefined) { app.dep.brig = +b.dataset.dbrig; app.dep.unit = null; }
   else if (b.dataset.dunit) { app.dep.unit = b.dataset.dunit; BB.undeploy(st, b.dataset.dunit); }
   else if (a === 'orient') app.dep.orient = app.dep.orient === 'h' ? 'v' : 'h';
@@ -626,6 +667,59 @@ $('panel').addEventListener('click', e => {
   else if (a === 'result') { checkOver(); return; }
   render(); save();
 });
+
+/* ---------- computer turn ---------- */
+let aiRunning = false;
+function aiTurn() { const st = app.st; return isAI() && st && !st.winner && st.active === app.aiSide && ['move', 'fire', 'fight', 'recover'].includes(st.phase); }
+const pause = ms => new Promise(r => setTimeout(r, app.aiSpeed === 'skip' ? 0 : app.aiSpeed === '2x' ? ms / 2.5 : ms));
+const modalClosed = () => new Promise(r => { const t = setInterval(() => { if (!$('modal').classList.contains('show')) { clearInterval(t); r(); } }, 150); });
+async function runAI() {
+  if (aiRunning || !aiTurn()) return;
+  aiRunning = true;
+  const L = app.level;
+  try {
+    while (aiTurn()) {
+      const st = app.st;
+      if (st.phase === 'move') {
+        app.aiNote = 'The computer is moving.'; renderPanel();
+        const plan = BBAI.planMoves(st, L);
+        for (const a of plan) {
+          if (app.st !== st) return;
+          app.sel = a.id; app.ghost = a.P; renderBoard(); await pause(520);
+          BB.doMove(st, a.id, a.P); app.ghost = null; app.sel = null; render(); save(); await pause(160);
+        }
+        BB.nextPhase(st);
+      } else if (st.phase === 'fire') {
+        const guns = st.units.filter(u => u.alive && u.side === st.active && u.type === 'art');
+        for (const g of guns) {
+          const t = BBAI.chooseFire(st, g, L); if (!t) continue;
+          app.sel = g.id; app.aiNote = 'The computer’s guns take aim.'; render(); await pause(600);
+          const r = BB.doFire(st, g.id, t);
+          const tu = st.units.find(u => u.id === t);
+          app.aiNote = 'Artillery fires at your ' + BB.shortLabel(tu) + ': ' + (r.hits ? r.outcome.toLowerCase() : 'missed') + '.';
+          app.sel = null; render(); save(); await pause(1100);
+          if (st.winner) break;
+        }
+        if (!st.winner) BB.nextPhase(st);
+      } else if (st.phase === 'fight') {
+        st.fightAssign = BBAI.chooseFights(st, L);
+        app.aiNote = 'The computer attacks.'; render(); await pause(900);
+        const rs = BB.resolveFights(st);
+        if (!st.winner) BB.nextPhase(st);
+        render(); save();
+        if (rs.length) { showFights(rs); await modalClosed(); }
+      } else if (st.phase === 'recover') {
+        await pause(300);
+        BB.nextPhase(st); st.pendingHandover = false;
+      }
+      save();
+    }
+  } finally {
+    aiRunning = false; app.sel = null; app.ghost = null; app.aiNote = '';
+    if (app.screen === 'battle') render();
+    if (app.st && app.st.winner && !$('modal').classList.contains('show')) checkOver();
+  }
+}
 
 /* ---------- handover ---------- */
 function handover() {
@@ -675,20 +769,33 @@ function renderTitle() {
   const has = app.st && app.st.phase !== 'army' && !app.st.winner;
   $('bContinue').hidden = !has;
 }
-$('bNew').addEventListener('click', () => {
-  if (app.st && !app.st.winner && app.st.phase !== 'army') return modal(`<h2>Start a new battle?</h2><p>Your current battle will be lost. Saving several battles comes in a later phase.</p><div class="row"><button data-act="close">Cancel</button><button class="pri" data-act="newgame">New battle</button></div>`);
-  MACT.newgame();
-});
+function newFrom(mode) {
+  if (app.st && !app.st.winner && app.st.phase !== 'army') {
+    MACT.newgameConfirmed = () => MACT.newgame(null, mode);
+    return modal(`<h2>Start a new battle?</h2><p>Your current battle will be lost. Saving several battles comes in a later phase.</p><div class="row"><button data-act="close">Cancel</button><button class="pri" data-act="newgameConfirmed">New battle</button></div>`);
+  }
+  MACT.newgame(null, mode);
+}
+$('bNew').addEventListener('click', () => newFrom('pnp'));
+$('bAI').addEventListener('click', () => newFrom('ai'));
 $('bContinue').addEventListener('click', () => { show(app.st.phase === 'army' ? 'army' : 'battle'); render(); });
 $('bRules').addEventListener('click', () => modal(rulesHTML() + `<button class="pri" data-act="close" data-close>Close</button>`));
 
 /* ---------- render ---------- */
+function setAISide() {
+  app.aiSide = app.aiPick === 'random' ? (Math.random() < .5 ? 'US' : 'CS') : BB.OTHER[app.aiPick];
+  const other = BB.OTHER[app.aiSide];
+  if (app.setup.tiles[other].roll === null || app.mode === 'ai') { app.setup.tiles[other].rot = null; app.setup.tiles[other].roll = null; }
+  if (isAI()) aiBoardRoll();
+}
 function render() {
   if (app.screen === 'setup') return renderSetup();
   if (app.screen === 'army') return renderArmy();
   if (app.screen !== 'battle' || !app.st) return renderTitle();
   renderBoard(); renderPanel();
-  if (app.st.pendingHandover && !$('modal').classList.contains('show')) { app.st.pendingHandover = false; save(); handover(); }
+  const open = $('modal').classList.contains('show');
+  if (app.st.pendingHandover && !open) { app.st.pendingHandover = false; save(); if (!isAI()) handover(); }
+  if (aiTurn() && !aiRunning && !open) setTimeout(runAI, 400);
 }
 
 function start(data) {

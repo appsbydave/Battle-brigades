@@ -678,7 +678,8 @@ const api = { W, H, SIDES, SIDE_NAME, OTHER, TYPE, TILES, PRESETS, BRIG_NAME, DE
   whyCantMove, canMove, moveOptions, doMove, canDismount, canRemount, dismount, remount,
   whyCantFire, fireTargets, doFire, attackTargets, attackers, defaultAssign, cycleTarget, resolveFights,
   nextPhase, startBattle, beginTurn, destroyedBrigades, deployZone, canDeployAt, deployUnit, undeploy, autoDeploy, brigadeDeployed,
-  inWood, builtUp, onHill, inOpen, pushBack, fallBack, removeUnit };
+  inWood, builtUp, onHill, inOpen, inRiver, pushBack, fallBack, removeUnit,
+  unitDist, attackMods, defendMods, coverVsGuns, alive, isInfLike, isMountedCav, T, cheb, setPresetFor: setPreset };
 root.BB = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

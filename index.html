@@ -134,7 +134,7 @@ button.on{background:var(--navy);color:#fff}
   <div class="menu">
     <button class="pri" id="bContinue" hidden>Continue battle</button>
     <button id="bNew">New battle: two players, one device</button>
-    <button disabled>Versus computer <span class="soon">· next phase</span></button>
+    <button id="bAI">Versus computer</button>
     <button disabled>Online with a link code <span class="soon">· later phase</span></button>
     <button id="bRules">How to play</button>
   </div>
@@ -143,6 +143,12 @@ button.on{background:var(--navy);color:#fff}
 <section id="setup" class="scr">
   <div class="bar"><button class="sm" id="sBack">Back</button><h2>Battlefield</h2></div>
   <div class="wrap">
+    <div class="card" id="aiCard" hidden><h3>Versus computer</h3>
+      <p style="margin:0 0 6px">You play</p>
+      <div class="row" id="optSide"><button class="sm" data-v="US">Union</button><button class="sm" data-v="CS">Confederate</button><button class="sm" data-v="random">Random</button></div>
+      <p style="margin:12px 0 6px">Difficulty</p>
+      <div class="row" id="optLevel"><button class="sm" data-v="recruit">Recruit: first games</button><button class="sm" data-v="captain">Captain: knows the rules</button><button class="sm" data-v="general">General: uses terrain, hunts weak brigades</button></div>
+    </div>
     <div class="card"><h3 class="side-us">Union board (left)</h3><div class="tiles" id="tilesUS"></div>
       <div class="row" style="margin-top:8px"><button class="sm" id="rollUS">Roll for the edge facing you</button><span id="edgeUS" class="muted"></span></div></div>
     <div class="card"><h3 class="side-cs">Confederate board (right)</h3><div class="tiles" id="tilesCS"></div>
@@ -193,6 +199,7 @@ button.on{background:var(--navy);color:#fff}
 <div id="modal" role="dialog" aria-modal="true"><div id="mbox"></div></div>
 
 <script src="engine.js"></script>
+<script src="ai.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>
