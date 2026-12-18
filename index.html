@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Brigade Battles</title>
+<meta name="claude:search" content="Brigade Battles is a turn-based American Civil War tabletop wargame for two players on one device, played on a 20 by 10 square grid. Players build three brigades, deploy, then move, fire artillery, fight and recover each turn until two enemy brigades are destroyed. Cartoon Union and Confederate soldiers on parchment, in the style of a TravelBattle house-rules booklet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light;--paper:#f6ecd6;--paper2:#efe1c2;--ink:#2a2218;--navy:#22345a;--butter:#f4d35e;--us:#2f4d8f;--cs:#7d848c;
+--move:#9fd3f0;--fire:#f6d55c;--fight:#f3a6bd;--recover:#a9d8a0;--line:#c9b48c;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Alfa Slab One",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+button{font:inherit;font-weight:700;border:2px solid var(--ink);background:#fffaf0;color:var(--ink);border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer;box-shadow:0 3px 0 var(--ink)}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+button:disabled{opacity:.45;cursor:default;transform:none;box-shadow:0 3px 0 var(--ink)}
+button:focus-visible{outline:3px solid var(--us);outline-offset:2px}
+button.pri{background:var(--butter)}
+button.navy{background:var(--navy);color:#fff}
+button.sm{min-height:36px;padding:6px 10px;font-size:14px;border-radius:10px}
+button.on{background:var(--navy);color:#fff}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;overflow:auto}
+.scr.show{display:flex}
+.wrap{max-width:980px;margin:0 auto;padding:16px;width:100%}
+.muted{color:#6b5b43;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* title */
+#title{background:var(--navy);color:#fff;align-items:center;justify-content:safe center;padding:12px 0}
+#title .hero{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:0;width:min(720px,100%);padding:0 12px}
+#title .hero img{width:100%;max-height:40vh;border-radius:18px;object-fit:contain;filter:drop-shadow(0 6px 0 rgba(0,0,0,.25))}
+#title .hero img.flip{transform:scaleX(-1)}
+#title .vs{font:28px "Alfa Slab One",serif;color:var(--butter);padding-bottom:22%}
+#title h1{font-size:clamp(38px,9vw,64px);color:var(--butter);text-align:center;margin-top:8px}
+#title p{margin:6px 16px 0;text-align:center;opacity:.85}
+#title .menu{display:grid;gap:10px;width:min(360px,92vw);margin:18px 0 24px}
+#title .menu button{width:100%}
+#title .soon{font-size:13px;opacity:.8;font-weight:600}
+
+/* setup */
+.bar{background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.bar h2{font-size:22px;color:var(--butter);flex:1}
+.card{background:#fffaf0;border:2px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.card h3{font-size:18px;margin-bottom:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{padding:6px;border-radius:12px;box-shadow:none;border:2px solid var(--line);background:#fff}
+.tile.on{border-color:var(--navy);outline:3px solid var(--butter)}
+.tile svg{width:100%;display:block;border-radius:6px}
+.tile span{display:block;font-size:13px;margin-top:4px}
+.side-us{color:var(--us)} .side-cs{color:#59606a}
+#fieldPrev svg{width:100%;display:block;border-radius:10px;border:2px solid var(--ink)}
+.dice{display:inline-flex;gap:6px;vertical-align:middle}
+.die{width:40px;height:40px}
+
+/* army */
+.brigs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.brig{background:#fffaf0;border:2px solid var(--line);border-radius:14px;padding:8px;border-top-width:8px}
+.brig h3{font-size:15px;margin-bottom:6px}
+.chip{display:flex;align-items:center;gap:6px;width:100%;margin:4px 0;padding:4px 6px;min-height:40px;box-shadow:none;border-width:1.5px;font-size:14px;text-align:left}
+.chip img{width:30px;height:30px;border-radius:50%;background:#fff;border:1.5px solid var(--ink);flex:none}
+.chip.placed{opacity:.4}
+.chip.sel{background:var(--butter)}
+
+/* battle */
+#battle{overflow:hidden}
+#top{background:var(--navy);color:#fff;display:flex;align-items:center;gap:8px;padding:6px 8px;flex-wrap:wrap}
+#top .who{font:16px "Alfa Slab One",serif;color:var(--butter);white-space:nowrap}
+#phases{display:flex;gap:4px;flex:1;justify-content:center}
+#phases span{font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.12);color:#fff}
+#phases span.on{color:var(--ink)}
+#strength{font-size:12px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.pip{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:2px;border:1px solid #fff}
+#main{flex:1;display:flex;min-height:0}
+#boardwrap{flex:1;overflow:auto;position:relative;background:#6d7f4b;touch-action:pan-x pan-y;display:flex}
+#board{display:block;margin:auto;flex:none}
+#panel{background:var(--paper);border-top:3px solid var(--ink);padding:8px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#help{font-size:14px;font-weight:600;padding:6px 10px;border-radius:10px}
+#ucard{display:flex;gap:10px;align-items:flex-start}
+#ucard img{width:76px;height:76px;object-fit:cover;object-position:top;border-radius:12px;border:2px solid var(--ink);background:#fff;flex:none}
+#ucard h3{font-size:16px}
+#ucard .st{font-size:13px;margin-top:2px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;border:1.5px solid var(--ink);margin:2px 4px 0 0;background:#fff}
+.tag.bad{background:#f8d7d3;border-color:var(--bad);color:var(--bad)}
+#actions{display:flex;gap:8px;flex-wrap:wrap}
+#actions button{flex:1 1 auto}
+#log{font-size:13px;max-height:120px;overflow:auto;background:#fffaf0;border:1.5px solid var(--line);border-radius:10px;padding:6px 8px}
+#log div{padding:2px 0;border-bottom:1px dotted var(--line)}
+#log div:last-child{border:0}
+#log .why{color:#6b5b43;font-size:12px}
+@media (orientation:landscape) and (min-width:640px){
+  #main{flex-direction:row}
+  #panel{width:300px;flex:none;border-top:0;border-left:3px solid var(--ink)}
+}
+@media (orientation:portrait),(max-width:639px){
+  #main{flex-direction:column}
+  #panel{max-height:40vh}
+  #top{row-gap:4px}
+  #phases{order:3;flex:1 1 100%;justify-content:space-between}
+  #phases span{flex:1;text-align:center}
+  #strength{margin-left:auto}
+}
+
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(20,16,10,.55);display:none;align-items:center;justify-content:center;padding:14px;z-index:20}
+#modal.show{display:flex}
+#mbox{background:var(--paper);border:3px solid var(--ink);border-radius:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:16px;box-shadow:0 8px 0 rgba(0,0,0,.3)}
+#mbox h2{font-size:24px;margin-bottom:8px}
+.fightres{background:#fffaf0;border:2px solid var(--line);border-radius:12px;padding:8px 10px;margin:8px 0}
+.fightres .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fightres .lab{font-size:13px;font-weight:700}
+.fightres .mods{font-size:12px;color:#6b5b43}
+.fightres .out{font-weight:700;margin-top:6px}
+.hand{text-align:center}
+.hand img{width:160px;height:160px;object-fit:contain}
+.ref td{padding:3px 6px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
+.ref{border-collapse:collapse;width:100%;margin:6px 0 12px}
+@media (orientation:landscape) and (max-height:500px){#title .hero img{max-height:30vh}#title h1{font-size:40px}#title .menu{grid-template-columns:1fr 1fr;width:min(640px,94vw)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<section id="title" class="scr show">
+  <div class="hero">
+    <img src="img/us_brig.webp" alt="Union Brigadier">
+    <div class="vs">vs</div>
+    <img src="img/cs_brig.webp" alt="Confederate Brigadier" class="flip">
+  </div>
+  <h1>Brigade Battles</h1>
+  <p>American Civil War house rules, version 3, on the TravelBattle grid</p>
+  <div class="menu">
+    <button class="pri" id="bContinue" hidden>Continue battle</button>
+    <button id="bNew">New battle: two players, one device</button>
+    <button disabled>Versus computer <span class="soon">· next phase</span></button>
+    <button disabled>Online with a link code <span class="soon">· later phase</span></button>
+    <button id="bRules">How to play</button>
+  </div>
+</section>
+
+<section id="setup" class="scr">
+  <div class="bar"><button class="sm" id="sBack">Back</button><h2>Battlefield</h2></div>
+  <div class="wrap">
+    <div class="card"><h3 class="side-us">Union board (left)</h3><div class="tiles" id="tilesUS"></div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="rollUS">Roll for the edge facing you</button><span id="edgeUS" class="muted"></span></div></div>
+    <div class="card"><h3 class="side-cs">Confederate board (right)</h3><div class="tiles" id="tilesCS"></div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="rollCS">Roll for the edge facing you</button><span id="edgeCS" class="muted"></span></div></div>
+    <div class="card"><h3>The battlefield, 20 by 10 squares</h3><div id="fieldPrev"></div>
+      <p class="muted">Union deploys along the bottom edge, Confederates along the top. Woods have a dark edge line; hills have a brown rim.</p></div>
+    <div class="card"><h3>Agree before play</h3>
+      <p style="margin:0 0 6px">River</p>
+      <div class="row" id="optRiver"><button class="sm" data-v="crossable">Crossable anywhere (+1 to bank defenders)</button><button class="sm" data-v="barrier">Barrier: bridge and ford only</button></div>
+      <p style="margin:12px 0 6px">Dismounted cavalry in woods</p>
+      <div class="row" id="optWoods"><button class="sm" data-v="1">Allowed</button><button class="sm" data-v="0">Not allowed</button></div>
+      <p class="muted" style="margin-top:10px">Remounting uses the cavalry’s move for that turn.</p>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin-bottom:24px"><button class="pri" id="sNext">Next: build the armies</button></div>
+  </div>
+</section>
+
+<section id="army" class="scr">
+  <div class="bar"><button class="sm" id="aBack">Back</button><h2 id="aTitle">Armies</h2></div>
+  <div class="wrap">
+    <p style="margin:4px 0 10px">Each side splits its army into three brigades. Tap a unit to move it to the next brigade, or pick a preset.</p>
+    <div class="row" id="aSides" style="margin-bottom:8px"></div>
+    <div class="row" id="aPresets" style="margin-bottom:8px"></div>
+    <div class="brigs" id="aBrigs"></div>
+    <p id="aProb" class="muted" style="color:var(--bad)"></p>
+    <div class="row" style="justify-content:flex-end;margin:12px 0 24px"><button class="pri" id="aNext">Next: deploy</button></div>
+  </div>
+</section>
+
+<section id="battle" class="scr">
+  <div id="top">
+    <button class="sm" id="bMenu" aria-label="Menu">Menu</button>
+    <span class="who" id="who"></span>
+    <div id="phases"></div>
+    <div id="strength"></div>
+  </div>
+  <div id="main">
+    <div id="boardwrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1000"></svg></div>
+    <div id="panel">
+      <div id="help"></div>
+      <div id="ucard"></div>
+      <div id="actions"></div>
+      <div id="log"></div>
+    </div>
+  </div>
+</section>
+
+<div id="modal" role="dialog" aria-modal="true"><div id="mbox"></div></div>
+
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
