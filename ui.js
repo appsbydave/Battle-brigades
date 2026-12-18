@@ -549,7 +549,7 @@ function checkOver() {
     <div class="row" style="justify-content:center"><button data-act="close">Look at the field</button><button class="pri" data-act="newgame">New battle</button></div></div>`;
   }
 }
-MACT.newgame = (b, mode) => { closeModal(); const keep = app.setup, k2 = { mode: mode || app.mode, aiPick: app.aiPick, level: app.level, aiSpeed: app.aiSpeed }; app = fresh(); Object.assign(app, k2); app.setup = keep; setAISide(); app.setup.tiles.US.rot = app.setup.tiles.CS.rot = null; app.setup.tiles.US.roll = app.setup.tiles.CS.roll = null; if (isAI()) aiBoardRoll(); show('setup'); renderSetup(); save(); };
+MACT.newgame = (b, mode) => { closeModal(); const keep = app.setup, k2 = { mode: mode || app.mode, aiPick: app.aiPick, level: app.level, aiSpeed: app.aiSpeed }; app = fresh(); Object.keys(k2).forEach(k => { if (k2[k] !== undefined) app[k] = k2[k]; }); app.setup = keep; setAISide(); app.setup.tiles.US.rot = app.setup.tiles.CS.rot = null; app.setup.tiles.US.roll = app.setup.tiles.CS.roll = null; if (isAI()) aiBoardRoll(); show('setup'); renderSetup(); save(); };
 
 /* ---------- panel ---------- */
 function statusTags(u) {
@@ -815,6 +815,7 @@ function render() {
 function start(data) {
   app = (data && data.setup) ? data : (loadSaved() || fresh());
   if (!app.setup) app = fresh();
+  else { const f = fresh(); Object.keys(f).forEach(k => { if (app[k] === undefined) app[k] = f[k]; }); }   // saves from older versions
   const scr = app.screen === 'battle' && !app.st ? 'title' : app.screen;
   show(scr);
   if (scr === 'battle' && app.st.phase === 'deploy' && !app.dep) startDeploy();

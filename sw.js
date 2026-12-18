@@ -1,5 +1,5 @@
 // Offline support for the installed app. Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'bb-v3';
+const VERSION = 'bb-v4';
 const FILES = [
   './', './index.html', './engine.js', './ai.js', './ui.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png',
