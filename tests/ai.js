@@ -18,7 +18,7 @@ function play(lvUS,lvCS,seed){
  }
  return {winner:st.winner,turn:st.turn};
 }
-const pairs=[['captain','captain'],['general','recruit'],['general','captain'],['captain','recruit']];
+const pairs=(process.argv[3]?[process.argv[3].split(',')]:[['captain','captain'],['general','recruit'],['general','captain'],['captain','recruit']]);
 const N=+process.argv[2]||16; const t0=Date.now();
 for(const [a,b] of pairs){
   let r={a:0,b:0,none:0,turns:0};

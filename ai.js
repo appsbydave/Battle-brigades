@@ -6,9 +6,9 @@
 const BB = root.BB || (typeof require !== 'undefined' ? require('./engine.js') : null);
 
 const LEVELS = {
-  recruit: { name: 'Recruit', noise: 6, blunder: 0.25, cohesion: 3, terrain: 0, threat: 0, focus: 0, smartFight: false },
-  captain: { name: 'Captain', noise: 1.5, blunder: 0.04, cohesion: 9, terrain: 0, threat: 0.5, focus: 0.5, smartFight: true },
-  general: { name: 'General', noise: 0.3, blunder: 0, cohesion: 10, terrain: 2.5, threat: 1, focus: 1, smartFight: true }
+  recruit: { name: 'Recruit', noise: 6, blunder: 0.25, cohesion: 3, terrain: 0, threat: 0, focus: 0, smartFight: false, plan: false, attackBar: 0 },
+  captain: { name: 'Captain', noise: 1.5, blunder: 0.04, cohesion: 9, terrain: 0, threat: 0.5, focus: 0.5, smartFight: true, plan: true, attackBar: 0.5 },
+  general: { name: 'General', noise: 0.3, blunder: 0, cohesion: 10, terrain: 2.5, threat: 1, focus: 1, smartFight: true, plan: true, attackBar: 1 }
 };
 
 /* ---------- odds ---------- */
@@ -94,6 +94,64 @@ function linkedCount(st, side, b, brigCells) {
   });
 }
 
+
+/* ---------- attack planning ---------- */
+function canCharge(st, a, f) { return !(BB.isMountedCav(a) && BB.isInfLike(f) && (BB.inWood(st, f) || BB.builtUp(st, f))); }
+function contactPlacements(st, u, f) {
+  return BB.moveOptions(st, u).filter(P => !P.bump.length && withCells(u, BB.placementCells(P), () => BB.inContact(u, f)));
+}
+function bestContact(st, u, f, lvl) {
+  const opts = contactPlacements(st, u, f); if (!opts.length) return null;
+  let best = null, bs = -1e9;
+  opts.forEach(P => {
+    const s = withCells(u, BB.placementCells(P), () => {
+      const others = enemiesOf(st, u.side).filter(e => e !== f && BB.inContact(u, e)).length;   // avoid touching extra enemies
+      return BB.attackMods(st, u, f).reduce((t, m) => t + m[0], 0) * 3 + terrainScore(st, u) * lvl.terrain - others * 2 - P.d * 0.1;
+    });
+    if (s > bs) { bs = s; best = P; }
+  });
+  return best;
+}
+function planAttacks(st, side, lvl, used, acts) {
+  for (let round = 0; round < 6; round++) {
+    let pick = null;
+    enemiesOf(st, side).forEach(f => {
+      const already = st.units.filter(a => a.alive && a.side === side && a.type !== 'brig' && BB.inContact(a, f) && canCharge(st, a, f));
+      const cand = [];
+      st.units.forEach(a => {
+        if (!a.alive || a.side !== side || a.type === 'brig' || a.type === 'art' || used.has(a.id) || already.includes(a) || !BB.canMove(st, a) || !canCharge(st, a, f)) return;
+        const P = bestContact(st, a, f, lvl); if (P) cand.push({ a, P });
+      });
+      if (!cand.length) return;
+      // take the attackers in order and see how the odds grow
+      let group = [], cells = [], bestEV = -1e9, bestN = 0;
+      const sorted = cand.slice(0, 4);
+      for (let n = 1; n <= sorted.length && n + already.length <= 4; n++) {
+        const g = sorted.slice(0, n);
+        const r = withMany(g.map(c => [c.a, BB.placementCells(c.P)]), () => fightEV(st, already.concat(g.map(c => c.a)), f, lvl));
+        // count the counter-attack risk lightly: each unit committed is exposed next turn
+        const ev = r.ev - n * 0.6 * lvl.threat + (r.win > 0.6 ? 1 : 0);
+        if (ev > bestEV) { bestEV = ev; bestN = n; }
+      }
+      if (bestEV > lvl.attackBar && (!pick || bestEV > pick.ev)) pick = { f, ev: bestEV, group: sorted.slice(0, bestN) };
+    });
+    if (!pick) return;
+    let moved = 0;
+    for (const { a } of pick.group) {
+      const P = bestContact(st, a, pick.f, lvl);
+      used.add(a.id);
+      if (!P) continue;
+      BB.doMove(st, a.id, P); moved++;
+      acts.push({ type: 'move', id: a.id, P: { x: P.x, y: P.y, o: P.o } });
+    }
+    if (!moved) return;
+  }
+}
+function withMany(list, fn) {
+  const keep = list.map(([u]) => u.cells); list.forEach(([u, c]) => { u.cells = c; });
+  try { return fn(); } finally { list.forEach(([u], i) => { u.cells = keep[i]; }); }
+}
+
 /* ---------- move planning ---------- */
 function scoreFighter(st, u, P, lvl, ctx) {
   const cells = BB.placementCells(P);
@@ -158,14 +216,17 @@ function planMoves(st0, level) {
   const counts = [0, 1, 2].map(b => foes.filter(f => f.brig === b).length);
   const alive = counts.map((c, b) => [c, b]).filter(x => x[0] > 0).sort((a, b) => a[0] - b[0]);
   const ctx = { weakSide: alive.length > 0, weakBrig: alive.length ? alive[0][1] : -1, aggro: 1.6 + Math.max(0, (st.turn - 30) / 20) };   // press harder in a long game
-  // guns that can already fire stay put
-  const mine = st.units.filter(u => u.alive && u.side === side && u.type !== 'brig' && BB.canMove(st, u));
+  const used = new Set();
+  // 1. plan attacks: bring two or three units onto one enemy where the odds favour us
+  if (lvl.plan) planAttacks(st, side, lvl, used, acts);
+  // 2. everyone else advances, holds good ground and keeps the brigade together
+  const mine = st.units.filter(u => u.alive && u.side === side && u.type !== 'brig' && !used.has(u.id) && BB.canMove(st, u));
   const order = mine.sort((a, b) => {
     const da = foes.length ? Math.min(...foes.map(f => BB.unitDist(a, f))) : 0, db = foes.length ? Math.min(...foes.map(f => BB.unitDist(b, f))) : 0;
     return da - db;
   });
   for (const u of order) {
-    if (u.type === 'art') {
+    if (u.type === 'art') {          // guns that can already fire stay put
       const save = st.phase; st.phase = 'fire';
       const canShoot = !BB.whyCantFire(st, u) && BB.fireTargets(st, u).some(t => t.ok);
       st.phase = save;
