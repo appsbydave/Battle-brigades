@@ -16,3 +16,7 @@ Play two players on one device, or against the computer (Recruit, Captain or Gen
 ## Hosting
 
 Static site with no build step. On Cloudflare Pages: framework preset "None", build command empty, output directory `/`.
+
+## Installing as an app
+
+The site is a progressive web app: `manifest.webmanifest`, `icons/` and the offline service worker `sw.js`. Chrome on Android offers "Install app", and the title screen shows an Install button when the browser allows it. When releasing, bump `VERSION` in `sw.js` and add any new files to its list.

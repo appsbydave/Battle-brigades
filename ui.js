@@ -781,6 +781,20 @@ $('bAI').addEventListener('click', () => newFrom('ai'));
 $('bContinue').addEventListener('click', () => { show(app.st.phase === 'army' ? 'army' : 'battle'); render(); });
 $('bRules').addEventListener('click', () => modal(rulesHTML() + `<button class="pri" data-act="close" data-close>Close</button>`));
 
+/* ---------- install as an app ---------- */
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').hidden = false; });
+addEventListener('appinstalled', () => { $('bInstall').hidden = true; installEvt = null; });
+$('bInstall').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; $('bInstall').hidden = true;
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
 /* ---------- render ---------- */
 function setAISide() {
   app.aiSide = app.aiPick === 'random' ? (Math.random() < .5 ? 'US' : 'CS') : BB.OTHER[app.aiPick];
