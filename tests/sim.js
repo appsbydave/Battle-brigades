@@ -48,6 +48,7 @@ for(let g=0;g<60;g++){
    } else if(st.phase==='fire'){
      st.units.filter(u=>u.alive&&u.side===st.active&&u.type==='art').forEach(g=>{const t=BB.fireTargets(st,g).filter(t=>t.ok);if(t.length)BB.doFire(st,g.id,t[0].id)});
    } else if(st.phase==='fight'){ BB.resolveFights(st); }
+   while(BB.standPending(st)) BB.lastStand(st,BB.standPending(st),'roll');
    if(st.winner) break;
    BB.nextPhase(st);
    st.pendingHandover=false;

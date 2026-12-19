@@ -449,11 +449,43 @@ function removeUnit(st, u) {
 function destroyedBrigades(st, side) {
   return [0, 1, 2].filter(b => !st.units.some(v => v.alive && v.side === side && v.brig === b && v.type !== 'brig'));
 }
+// House rule (Dec 2026): losing a second brigade does not end the battle at once. The losing player
+// may concede or roll a D6 for a last stand: 1-3 defeat, 4-6 the battle goes on to the last man standing.
+function lossLimit(st, side) { return st.lastStand && st.lastStand[side] ? 3 : 2; }
 function checkVictory(st) {
   if (st.winner) return;
-  const lostE = destroyedBrigades(st, OTHER[st.active]).length, lostA = destroyedBrigades(st, st.active).length;
-  if (lostE >= 2) st.winner = st.active; else if (lostA >= 2) st.winner = OTHER[st.active];
-  if (st.winner) { st.phase = 'over'; log(st, SIDE_NAME[st.winner] + ' wins: two enemy brigades destroyed.'); }
+  st.lastStand = st.lastStand || {}; st.pendingStand = st.pendingStand || [];
+  for (const side of [OTHER[st.active], st.active]) {
+    const lost = destroyedBrigades(st, side).length;
+    if (lost >= 3 || (lost >= 2 && st.lastStand[side] === false)) {
+      st.winner = OTHER[side]; st.pendingStand = [];
+      st.phase = 'over'; log(st, SIDE_NAME[st.winner] + ' wins: ' + (lost >= 3 ? 'every' : 'two') + ' enemy brigades destroyed.');
+      return;
+    }
+    if (lost === 2 && st.lastStand[side] === undefined && !st.pendingStand.includes(side)) {
+      st.pendingStand.push(side);
+      log(st, SIDE_NAME[side] + ' has lost two brigades: fight on or concede?');
+    }
+  }
+}
+function standPending(st) { return st.pendingStand && st.pendingStand.length ? st.pendingStand[0] : null; }
+// choice: 'roll' or 'concede'. Returns { side, roll, survive }.
+function lastStand(st, side, choice) {
+  if (!st.pendingStand || !st.pendingStand.includes(side)) return null;
+  st.pendingStand = st.pendingStand.filter(s => s !== side);
+  if (choice === 'concede') {
+    st.lastStand[side] = false;
+    log(st, SIDE_NAME[side] + ' concedes the battle.');
+    st.winner = OTHER[side]; st.phase = 'over'; st.pendingStand = [];
+    log(st, SIDE_NAME[st.winner] + ' wins.');
+    return { side, roll: 0, survive: false };
+  }
+  const roll = d6(st), survive = roll >= 4;
+  st.lastStand[side] = survive;
+  log(st, SIDE_NAME[side] + ' rolls ' + roll + ' for a last stand: ' + (survive ? 'the battle goes on to the last man standing.' : 'defeat.'),
+    'Last stand: 1–3 ends in defeat, 4–6 fights on until the last brigade falls.');
+  if (!survive) checkVictory(st);
+  return { side, roll, survive };
 }
 function fallBack(st, u, refX) {
   const rows = []; for (let i = 0; i < H; i++) rows.push(HOME_ROW[u.side] - i * REAR[u.side]);
@@ -599,7 +631,7 @@ function resolveFights(st) {
 /* ---------- phase changes ---------- */
 function gunsReady(st) { return alive(st).some(u => u.side === st.active && u.type === 'art' && !whyCantFire(st, u) && fireTargets(st, u).some(t => t.ok)); }
 function nextPhase(st) {
-  if (st.winner) return;
+  if (st.winner || standPending(st)) return;
   if (st.phase === 'move') {
     st.phase = 'fire';
     if (!gunsReady(st)) { log(st, 'No guns can fire.'); return nextPhase(st); }
@@ -677,7 +709,7 @@ const api = { W, H, SIDES, SIDE_NAME, OTHER, TYPE, TILES, PRESETS, BRIG_NAME, DE
   placementCells, unitPlacement, pkey, unitAt, inContact, touching, computeLinks,
   whyCantMove, canMove, moveOptions, doMove, canDismount, canRemount, dismount, remount,
   whyCantFire, fireTargets, doFire, attackTargets, attackers, defaultAssign, cycleTarget, resolveFights,
-  nextPhase, startBattle, beginTurn, destroyedBrigades, deployZone, canDeployAt, deployUnit, undeploy, autoDeploy, brigadeDeployed,
+  nextPhase, startBattle, standPending, lastStand, lossLimit, beginTurn, destroyedBrigades, deployZone, canDeployAt, deployUnit, undeploy, autoDeploy, brigadeDeployed,
   inWood, builtUp, onHill, inOpen, inRiver, pushBack, fallBack, removeUnit,
   unitDist, attackMods, defendMods, coverVsGuns, alive, isInfLike, isMountedCav, T, cheb, setPresetFor: setPreset };
 root.BB = api;

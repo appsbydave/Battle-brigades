@@ -11,7 +11,7 @@ for(let i=0;i<20;i++){
   if(st.phase==='move'){for(const a of AI.planMoves(st,L))BB.doMove(st,a.id,a.P)}
   else if(st.phase==='fire'){for(const gn of st.units.filter(u=>u.alive&&u.side===st.active&&u.type==='art')){const t=AI.chooseFire(st,gn,L);if(t){add(L+' shots');BB.doFire(st,gn.id,t)}if(st.winner)break}}
   else if(st.phase==='fight'){st.fightAssign=AI.chooseFights(st,L);const rs=BB.resolveFights(st);rs.forEach(r=>{add(L+' fights');add(L+' attackers',r.attackers.length);add(L+(r.diff>0?' won':r.diff<0?' lost':' drew'))})}
-  if(!st.winner)BB.nextPhase(st);}
+  while(BB.standPending(st))BB.lastStand(st,BB.standPending(st),'roll');if(!st.winner)BB.nextPhase(st);}
  add((st.winner?lv[st.winner]:'none')+' WINS'); add('turns',st.turn);
 }
 console.log(S);

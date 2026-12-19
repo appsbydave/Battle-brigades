@@ -14,6 +14,7 @@ function play(lvUS,lvCS,seed){
    if(st.phase==='move'){ for(const a of AI.planMoves(st,L)){ const r=BB.doMove(st,a.id,a.P); if(!r.ok) throw new Error('bad plan '+a.id); } }
    else if(st.phase==='fire'){ for(const g of st.units.filter(u=>u.alive&&u.side===st.active&&u.type==='art')){ const t=AI.chooseFire(st,g,L); if(t) BB.doFire(st,g.id,t); if(st.winner) break; } }
    else if(st.phase==='fight'){ st.fightAssign=AI.chooseFights(st,L); BB.resolveFights(st); }
+   while(BB.standPending(st)) BB.lastStand(st,BB.standPending(st),'roll');
    if(!st.winner) BB.nextPhase(st);
  }
  return {winner:st.winner,turn:st.turn};

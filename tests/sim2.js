@@ -15,6 +15,7 @@ for(let g=0;g<80;g++){
        const sc=p=>mates.filter(m=>m.cells.some(c=>Math.max(Math.abs(c[0]-p.x),Math.abs(c[1]-p.y))<=1)).length*10-Math.abs(p.y-(st.active==='US'?6:3)); o.sort((a,c)=>sc(c)-sc(a)); BB.doMove(st,b.id,o[0]);});
    } else if(st.phase==='fire'){st.units.filter(u=>u.alive&&u.side===st.active&&u.type==='art').forEach(gn=>{const t=BB.fireTargets(st,gn).filter(t=>t.ok);if(t.length){fires++;BB.doFire(st,gn.id,t[0].id)}});}
    else if(st.phase==='fight'){fights+=BB.resolveFights(st).length;}
+   while(BB.standPending(st)) BB.lastStand(st,BB.standPending(st),'roll');
    if(!st.winner) BB.nextPhase(st);
  }
  wins[st.winner||'none']++; turns+=st.turn;

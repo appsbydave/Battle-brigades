@@ -544,7 +544,7 @@ function checkOver() {
   else modal(victoryHTML());
   function victoryHTML() {
     return `<div class="hand"><img src="img/${w === 'US' ? 'us_brig' : 'cs_brig'}.webp" alt=""><h2>${isAI() ? (w === app.aiSide ? 'The computer wins' : 'You win!') : BB.SIDE_NAME[w] + ' victory'}</h2>
-    <p>Two ${BB.SIDE_NAME[l]} brigades destroyed in ${st.turn} turns.</p>
+    <p>${st.lastStand && st.lastStand[l] === false && lost(l) < 3 ? 'The ' + BB.SIDE_NAME[l] + ' army could not fight on' : 'The ' + BB.SIDE_NAME[l] + ' army is beaten'} after ${st.turn} turns.</p>
     <p>Brigades lost: Union ${lost('US')}, Confederate ${lost('CS')}.<br>Units removed: Union ${gone('US')}, Confederate ${gone('CS')}.</p>
     <div class="row" style="justify-content:center"><button data-act="close">Look at the field</button><button class="pri" data-act="newgame">New battle</button></div></div>`;
   }
@@ -668,6 +668,28 @@ $('panel').addEventListener('click', e => {
   render(); save();
 });
 
+/* ---------- last stand ---------- */
+function handleStand() {
+  const st = app.st, side = BB.standPending(st); if (!side) return;
+  const comp = isAI() && side === app.aiSide;
+  const who = comp ? 'The computer' : isAI() ? 'You' : 'The ' + BB.SIDE_NAME[side] + ' player';
+  if (comp) { showStand(BB.lastStand(st, side, 'roll'), 'The computer has lost two brigades and rolls for a last stand.'); return; }
+  modal(`<div class="hand"><img src="img/${side === 'US' ? 'us_brig' : 'cs_brig'}.webp" alt=""><h2>Two brigades lost</h2>
+    <p>${who} ${isAI() || comp ? 'have' : 'has'} lost two of three brigades. Fight on or concede?</p>
+    <p>Roll a die for a last stand: <b>4–6</b> the battle goes on until the last brigade falls, <b>1–3</b> defeat.</p>
+    <div class="row" style="justify-content:center"><button data-act="standConcede">Concede</button><button class="pri" data-act="standRoll">Roll for a last stand</button></div></div>`);
+  MACT.standRoll = () => { const r = BB.lastStand(st, side, 'roll'); save(); showStand(r, ''); };
+  MACT.standConcede = () => { BB.lastStand(st, side, 'concede'); save(); closeModal(); render(); checkOver(); };
+}
+function showStand(r, intro) {
+  save();
+  modal(`<div class="hand"><h2>${r.survive ? 'They fight on!' : 'Defeat'}</h2>${intro ? `<p>${esc(intro)}</p>` : ''}
+    <div class="row" style="justify-content:center;margin:8px 0">${dieSVG(r.roll)}</div>
+    <p>${esc(BB.SIDE_NAME[r.side])} rolled ${r.roll}. ${r.survive ? 'The battle goes on until the last brigade falls.' : 'The battle is lost.'}</p>
+    <button class="pri" data-act="close" data-close>OK</button></div>`);
+  if (!r.survive) checkOver();
+}
+
 /* ---------- computer turn ---------- */
 let aiRunning = false;
 function aiTurn() { const st = app.st; return isAI() && st && !st.winner && st.active === app.aiSide && ['move', 'fire', 'fight', 'recover'].includes(st.phase); }
@@ -678,8 +700,9 @@ async function runAI() {
   aiRunning = true;
   const L = app.level;
   try {
-    while (aiTurn()) {
+    while (aiTurn() || BB.standPending(app.st)) {
       const st = app.st;
+      if (BB.standPending(st)) { handleStand(); await modalClosed(); continue; }
       if (st.phase === 'move') {
         app.aiNote = 'The computer is moving.'; renderPanel();
         const plan = BBAI.planMoves(st, L);
@@ -747,7 +770,7 @@ MACT.askNew = () => modal(`<h2>Start again?</h2><p>This battle will be lost.</p>
 MACT.rules = () => modal(rulesHTML() + `<button class="pri" data-act="close" data-close>Close</button>`);
 function rulesHTML() {
   return `<h2>How to play</h2>
-  <p><b>Win</b> by destroying two of the three enemy brigades. A brigade with only its Brigadier left is destroyed.</p>
+  <p><b>Win</b> by destroying two of the three enemy brigades. A brigade with only its Brigadier left is destroyed. The losing player may concede, or roll a die for a last stand: 4–6 the battle goes on until their last brigade falls, 1–3 defeat.</p>
   <p><b>Each turn</b>: 1 Move, 2 Fire, 3 Fight, 4 Recover.</p>
   <table class="ref"><tr><td>Infantry</td><td>1 square. Fights in line. Only troops allowed into woods.</td></tr>
   <tr><td>Cavalry</td><td>2 squares. No attack bonus. Can dismount (uses 1 square, then 1 on foot).</td></tr>
@@ -809,6 +832,7 @@ function render() {
   renderBoard(); renderPanel();
   const open = $('modal').classList.contains('show');
   if (app.st.pendingHandover && !open) { app.st.pendingHandover = false; save(); if (!isAI()) handover(); }
+  if (BB.standPending(app.st) && !aiRunning && !open) { handleStand(); return; }
   if (aiTurn() && !aiRunning && !open) setTimeout(runAI, 400);
 }
 
